@@ -1,5 +1,5 @@
 ---
-title: "Relatório Técnico: Cenários de Estimativas de Emissões de GEE no Brasil com o Modelo MAgPIE"
+title: "Technical Report: GHG Emissions Estimation Scenarios in Brazil Using the MAgPIE Model"
 author: "Fernanda Valente, Sabrina de Matos Carlos, Cícero Lima, Ângelo Gurgel"
 date: "`r Sys.Date()`"
 output:
@@ -18,7 +18,7 @@ body {
   text-align: justify;
 }
 
-/* pinta a faixa superior do tema material */
+/* colors the top bar of the material theme */
 .header-panel,
 .material-header,
 .navbar,
@@ -30,7 +30,7 @@ body {
   border-color: #053D7F !important;
 }
 
-/* deixa os textos do topo legíveis sobre o azul */
+/* keeps the top texts readable over the blue background */
 .material-header h1.title,
 h1.title,
 .author, .date,
@@ -40,7 +40,7 @@ h1.title,
   color: #ffffff !important;
 }
 
-/* insere o logo */
+/* inserts the logo */
 .fgv-logo-fixed {
   position: fixed;
   left: 60px;     
@@ -62,24 +62,24 @@ h1.title,
   box-shadow: none !important;
 }
 
-/* deixa ainda maior em telas grandes */
+/* makes it even bigger on large screens */
 @media (min-width: 1400px){
   .fgv-logo-fixed{ width: 280px; }
 }
 
-/* esconde no mobile pra não atrapalhar */
+/* hides on mobile so it doesn't get in the way */
 @media (max-width: 992px){
   .fgv-logo-fixed{ display: none; }
 }
 
-/* Faz a caixa das figuras ocupar 100% */
+/* makes the figure box occupy 100% */
 div.figure {
   width: 100% !important;
   margin-left: auto !important;
   margin-right: auto !important;
 }
 
-/* Remove o "card" de fundo do rmdformats para as figuras */
+/* removes the rmdformats background "card" for figures */
 .material-doc .section .figure, 
 .material-doc .section .figure img {
   box-shadow: none !important;   
@@ -87,7 +87,7 @@ div.figure {
   background: none !important;   
 }
 
-/* Garante que a imagem ocupe toda a largura */
+/* ensures the image occupies the full width */
 .figure img {
   display: block;
   margin: 0 auto;
@@ -104,21 +104,21 @@ div.figure {
 ```
 
 ```{r preambulo, warning= FALSE, message = FALSE}
-# Opções globais dos chunks
+# Global chunk options
 knitr::opts_chunk$set(warning = FALSE, message = FALSE, fig.width = 12, fig.height = 6, out.width = "100%")
 
-# Pacotes
+# Packages
 library(sf); library(sp); library(dplyr); library(raster)
 library(madrat); library(magclass); library(magpie4); library(luplot); library(gdx2)
 library(terra); library(ggplot2); library(scales); library(geobr); library(rmdformats)
 
-# Paleta padrão para mapas
+# Default palette for maps
 pal_magpie <- hcl.colors(20, "YlOrBr", rev = TRUE)
 ```
 
 ```{r dados, warning = FALSE, message = FALSE}
 
-# Mapa de clusters e filtro BRA com lon/lat numéricos
+# Cluster map and BRA filter with numeric lon/lat
 map_file <- readRDS("clustermap_rev4.121_c200_67420_h12.rds")
 
 BRA <- subset(map_file, country == "BRA")
@@ -135,31 +135,31 @@ state <- geobr::read_state(showProgress = FALSE) |> st_transform(4326)
 ```
 
 ```{r helpers, warning=FALSE, message=FALSE}
-# Formata "2010" -> "y2010.y2010"
+# Formats "2010" -> "y2010.y2010"
 fmt_year <- function(y) paste0("y", y, ".y", y)
 
-# Converte magclass -> data.frame com nomes consistentes
+# Converts magclass -> data.frame with consistent names
 mag_to_df <- function(obj) {
   df <- as.data.frame(obj, rev = 2)
   names(df) <- c("lon", "lat", "iso", "year.start", "year.end", "emis_source", "pollutants", "value")
   df
 }
 
-# GWP (SAR 100y) padronizado
+# Standardized GWP (SAR 100y)
 gwp_sar <- c(co2 = 1, ch4 = 21, n2o = 310)
 
 mt_to_Gg <- function(x) x * 1000
 mt_to_kt <- function(x) x * 1000
 
-# Aplica GWP e converte para Gg CO2e/ano
+# Applies GWP and converts to Gg CO2e/year
 apply_gwp <- function(df, gas = "ch4", gwp_table = gwp_sar) {
   g <- tolower(gas)
-  if (!g %in% names(gwp_table)) stop("Gás não encontrado na tabela de GWP.")
+  if (!g %in% names(gwp_table)) stop("Gas not found in GWP table.")
   df |>
     mutate(value_co2e = value * gwp_table[[g]])
 }
 
-# Rasteriza um data.frame (lon,lat,value) e retorna grid por ano (lista empilhada)
+# Rasterizes a data.frame (lon,lat,value) and returns a grid per year (stacked list)
 gridify_by_year <- function(d, bra_sf) {
   split(d, d$year.end) |>
     lapply(function(x) {
@@ -174,7 +174,7 @@ gridify_by_year <- function(d, bra_sf) {
     dplyr::bind_rows()
 }
 
-# Soma total por fonte em um recorte (country, yearS) e retorna top-k nomes (dim k do magclass)
+# Sums the total by source within a subset (country, yearS) and returns top-k names (dim k of magclass)
 top_k_sources <- function(dis_obj, country = "BRA", yearS, k = 2, pattern = NULL) {
   ks <- magclass::getItems(dis_obj, dim = 3)
   if (!is.null(pattern)) ks <- grep(pattern, ks, value = TRUE)
@@ -183,7 +183,7 @@ top_k_sources <- function(dis_obj, country = "BRA", yearS, k = 2, pattern = NULL
   names(sort(totals, decreasing = TRUE))[seq_len(min(k, length(totals)))]
 }
 
-# Extrai uma fonte específica e devolve df com lon/lat/iso/anos/value (Mt gás), mais 'source'
+# Extracts a specific source and returns a df with lon/lat/iso/years/value (Mt gas), plus 'source'
 extract_one_source <- function(dis_obj, country, yearS, src) {
   obj <- dis_obj[country, yearS, src]
   d   <- mag_to_df(obj)
@@ -193,7 +193,7 @@ extract_one_source <- function(dis_obj, country, yearS, src) {
   d
 }
 
-# Figura de mapa facetado por ano
+# Map figure faceted by year
 plot_faceted_map <- function(gdf, bra_sf, biomes_sf, title, fill_lab = "kt CO2e", pal = pal_magpie) {
   ggplot() +
     geom_raster(data = gdf, aes(lon, lat, fill = value)) +
@@ -211,7 +211,7 @@ plot_faceted_map <- function(gdf, bra_sf, biomes_sf, title, fill_lab = "kt CO2e"
     )
 }
 
-# Mapa facetado por fonte (num único ano)
+# Map faceted by source (single year)
 plot_by_source <- function(gdf, bra_sf, biomes_sf, title, fill_lab = "kt CO2e", pal = pal_magpie, ncol = 2) {
   ggplot() +
     geom_raster(data = gdf, aes(lon, lat, fill = value)) +
@@ -230,35 +230,35 @@ plot_by_source <- function(gdf, bra_sf, biomes_sf, title, fill_lab = "kt CO2e", 
 }
 ```
 
-# Introdução
+# Introduction
 
-A aplicação de modelos globais de uso da terra e emissões em contextos nacionais exige cautela, dado que cada país apresenta dinâmicas próprias em termos de atividades produtivas, estrutura fundiária, biomas e padrões de emissões. No caso do Brasil, marcado por forte presença do setor agropecuário e pela diversidade de ecossistemas, a incorporação dessas especificidades é fundamental para garantir a consistência das análises.
+Applying global land-use and emissions models in national contexts requires caution, since each country presents its own dynamics in terms of productive activities, biomes, and emission patterns. In the case of Brazil, marked by a strong presence of the agricultural sector and by the diversity of its ecosystems, incorporating these specificities is essential to ensure the consistency of the analyses.
 
-O MAgPIE (Model of Agricultural Production and its Impact on the Environment) é um modelo global de equilíbrio parcial amplamente utilizado para simular interações entre uso da terra, produção agropecuária, comércio internacional e emissões de gases de efeito estufa (GEE). Entretanto, sua configuração padrão (default) não contempla ajustes específicos para a realidade brasileira, o que levanta a necessidade de avaliar em que medida os resultados obtidos se aproximam dos valores reportados oficialmente.
+MAgPIE (Model of Agricultural Production and its Impact on the Environment) is a global partial equilibrium model widely used to simulate interactions among land use, agricultural production, international trade, and greenhouse gas (GHG) emissions. However, its default configuration does not include specific adjustments for the Brazilian context, which raises the need to assess how closely the resulting outputs align with officially reported values.
 
-Neste relatório, busca-se avaliar a aderência do MAgPIE, em sua configuração padrão (cenário SSP2), aos dados de emissões disponibilizados pelo Brasil em seus inventários nacionais de GEE. A análise concentra-se nos principais gases associados ao setor agropecuário e ao uso da terra (metano ($CH_4$), óxido nitroso ($N_2 O$) e dióxido de carbono ($CO_2$)) para os anos de 2010, 2015 e 2020, conforme reportado no Quarto Inventário Nacional de Emissões e Remoções Antrópicas, submetido à Convenção-Quadro das Nações Unidas sobre Mudança do Clima (UNFCCC).
+This report seeks to evaluate the adherence of MAgPIE, in its default configuration, to the emissions data made available by Brazil in its national GHG inventories. The analysis focuses on the main gases associated with the agricultural sector and land use (methane ($CH_4$), nitrous oxide ($N_2 O$), and carbon dioxide ($CO_2$) for the years 2010, 2015, and 2020, as reported in the Fourth National Inventory of Anthropogenic Emissions and Removals, submitted to the United Nations Framework Convention on Climate Change (UNFCCC).
 
-A comparação tem como objetivo compreender a proximidade entre as trajetórias simuladas pelo modelo e os dados observados, destacando potenciais divergências e padrões espaciais relevantes. A partir disso, pretende-se identificar caminhos para ajustes metodológicos que possam aprimorar a utilização do MAgPIE no contexto brasileiro, garantindo maior aderência às especificidades nacionais e maior robustez nas análises futuras.
+The comparison aims to assess how closely the trajectories simulated by the model align with observed data, highlighting potential discrepancies and relevant spatial patterns. Based on this, the goal is to identify pathways for methodological adjustments that could improve the use of MAgPIE in the Brazilian context, ensuring greater alignment with national specificities and greater robustness in future analyses.
 
-# Métodos
+# Methods
 
-Para a obtenção dos resultados apresentados a seguir, o MAgPIE foi executado no cenário default (SSP2), e utilizado o arquivo GDX gerado (`fulldata.gdx`) como base para a análise. A extração no R foi feita com as funções disponibilizadas pelo pacote *magpie4*, em especial a função `Emissions()`, que permite recuperar diretamente do GDX as emissões de gases de efeito estufa por tipo de gás, nível de agregação e unidade. Essa função retorna um objeto no formato `magclass`, no qual as dimensões correspondem a regiões, períodos de tempo e fontes de emissão. No caso deste relatório, o parâmetro `type` foi definido de acordo com o gás de interesse (`"ch4"`, `"n2o"`, `"co2"`), o parâmetro level foi configurado como `"reg"` (nível regional do MAgPIE) e a unidade escolhida foi `"GWP100AR5"`, garantindo comparabilidade com os valores oficiais do Inventário Nacional, já que nesse caso as emissões são reportadas em $CO_2$ equivalente ($CO_2e$)  conforme os fatores de equivalência de 100 anos do AR5.
+To obtain the results presented below, MAgPIE was run under the default version, using the generated GDX file (`fulldata.gdx`) as the basis for the analysis. Extraction in R was performed using functions provided by the *magpie4* package, particularly the `Emissions()` function, which allows greenhouse gas emissions to be retrieved directly from the GDX by gas type, aggregation level, and unit. This function returns an object in `magclass` format, in which the dimensions correspond to regions, time periods, and emission sources. In this report, the `type` parameter was set according to the gas of interest (`"ch4"`, `"n2o"`, `"co2"`), the `level` parameter was set to `"reg"` (MAgPIE's regional level), and the unit chosen was `"GWP100AR5"`, ensuring comparability with the official values of the National Inventory, since in that case emissions are reported in $CO_2$ equivalent ($CO_2e$) according to the AR5 100-year equivalence factors.
 
-A partir dessa extração em nível regional, foi necessário redistribuir os resultados para nível de célula, sendo 2901 células no território brasileiro. Essa conversão foi feita com a função `toolAggregate()` do pacote *madrat*, que utiliza um mapa de relação entre regiões e células, combinado com um peso espacial. Neste relatório, a variável escolhida como peso foi a área de pastagem, de forma a refletir a distribuição espacial das emissões agropecuárias.
+From this regional-level extraction, it was necessary to redistribute the results to the cell level, comprising 2,901 cells within Brazilian territory. This conversion was performed using the `toolAggregate()` function from the *madrat* package, which uses a mapping between regions and cells combined with a spatial weight. In this report, the variable chosen as weight was pasture area, in order to reflect the spatial distribution of agricultural emissions.
 
-Na dimensão das categorias de emissão, a estrutura do MAgPIE diferencia as fontes por pares `fonte.gás` (por exemplo, `ent_ferm.ch4` para fermentação entérica, `awms.ch4` para manejo de dejetos animais, ou `rice.ch4` para arroz irrigado). Essa organização permitiu tanto a soma das emissões para obter o total de cada gás quanto a decomposição por principais fontes. Além disso, ao aplicar uma conversão de megatoneladas (Mt) para quilotoneladas (kt), os resultados foram ajustados permitindo que fossem comparados diretamente aos valores observados do Quarto Inventário Nacional, tal como reportado pelo SIRENE.
+Regarding emission categories, MAgPIE's structure differentiates sources by `source.gas` pairs (for example, `ent_ferm.ch4` for enteric fermentation, `awms.ch4` for animal waste management, or `rice.ch4` for irrigated rice). This organization allowed both the summation of emissions to obtain the total for each gas and the decomposition by main sources. In addition, by applying a conversion from megatonnes (Mt) to kilotonnes (kt), the results were adjusted so they could be directly compared to the observed values from the Fourth National Inventory, as reported by SIRENE.
 
-# Resultados
+# Results
 
-A seguir são apresentados os resultados para metano e óxido nitroso.
+The results for methane and nitrous oxide are presented below.
 
-## Metano
+## Methane
 
-A figura abaixo apresenta a distribuição espacial das emissões totais de $CH_4$ no Brasil (em kt $CO_2e$, GWP100-AR5) para 2010, 2015 e 2020, obtidas da estimação do modelo MAgPIE, em versão *default*. Cada painel corresponde a um ano; cada célula do grid resulta da redistribuição das emissões regionais para nível de célula ponderada pela área de pastagem. A escala de cores (tons mais escuros = valores maiores) é comum aos três painéis, permitindo comparação visual entre anos. O mapa mostra o total do gás (soma das fontes), sem decomposição setorial, sobreposto aos limites de biomas. 
+The figure below shows the spatial distribution of total $CH_4$ emissions in Brazil (in kt $CO_2e$, GWP100-AR5) for 2010, 2015, and 2020, obtained from the MAgPIE model estimation, default version. Each panel corresponds to one year; each grid cell results from the redistribution of regional emissions to the cell level, weighted by pasture area. The color scale (darker shades = higher values) is common to all three panels, allowing visual comparison across years. The map shows the total for the gas (sum of sources), without sectoral decomposition, overlaid on biome boundaries.
 
-```{r ch4, warning = FALSE, message = FALSE, fig.cap="Distribuição espacial de $CH_4$ (kt $CO_2e$, GWP100AR5) — 2010–2020.", fig.align='center'}
+```{r ch4, warning = FALSE, message = FALSE, fig.cap="Spatial distribution of $CH_4$ (kt $CO_2e$, GWP100AR5) — 2010–2020.", fig.align='center'}
 
-# Uso da terra (pastagem como weight)
+# Land use (pasture as weight)
 x <- read.magpie("cell.land_0.5.mz")[,, "past"]
 x[is.na(x)] <- 0
 
@@ -266,25 +266,25 @@ gas    <- "ch4"
 years  <- c(2010, 2015, 2020)
 yearS  <- fmt_year(years)                 # "y2010.y2010", ...
  
-# 1) Emissões por gás no nível regional (reg), em Mt gás
+# 1) Emissions by gas at regional level (reg), in Mt gas
 emis_gas      <- Emissions(gdx = "fulldata.gdx", type = gas, level = "reg", unit = "GWP100AR5", cumulative = FALSE)
 emis_gas <- emis_gas[,c("y2010", "y2015", "y2020"),]
 
-# 2) Agrega de região -> célula usando seu mapa/weight
+# 2) Aggregate from region -> cell using the map/weight
 dis_emis_gas  <- madrat::toolAggregate(emis_gas, map_file, x, from = "region", to = "cell")
 
-# 3) Para todos os 'pollutants' do gás, extrai BRA x anos e empilha
+# 3) For all 'pollutants' of the gas, extract BRA x years and stack
 ks <- magclass::getItems(dis_emis_gas, dim = 3)
 ks <- grep(paste0("\\.", gas, "$"), ks, value = TRUE) 
 
 dfs <- lapply(ks, function(k) mag_to_df(dis_emis_gas["BRA", yearS, k]))
 df_gas_total <- dplyr::bind_rows(dfs)
 
-# 4) Soma sobre as fontes para dar o total por célula/ano
+# 4) Sum across sources to get the total per cell/year
 df_gas_sum <- aggregate(value ~ lon + lat + iso + year.start + year.end,
                         data = df_gas_total, FUN = sum)
 
-# 5) Junta com grades BRA, aplica GWP (SAR) e prepara para grid
+# 5) Join with BRA grid, apply GWP (SAR) and prepare for gridding
 df <- BRA |>
   left_join(df_gas_sum, by = c("lon","lat","iso")) |>
   mutate(kt_co2eq = mt_to_kt(value))
@@ -293,22 +293,22 @@ df_map <- df |>
   dplyr::select(lon, lat, year.end, value = kt_co2eq) |>
   filter(is.finite(lon), is.finite(lat), is.finite(value))
 
-# 6) Rasteriza por ano e plota
+# 6) Rasterize by year and plot
 g_year <- gridify_by_year(df_map, bra_sf = bra)
-p_ch4  <- plot_faceted_map(g_year, bra, biomes, title = "CH4 - Brasil (kt CO2e, GWP100-AR5)")
+p_ch4  <- plot_faceted_map(g_year, bra, biomes, title = "CH4 - Brazil (kt CO2e, GWP100-AR5)")
 p_ch4
 ```
 
-A figura abaixo mostra a distribuição espacial do $CH_4$ por fonte para 2020 (em kt CO₂e, GWP100-AR5), destacando as duas principais contribuições, de acordo com o MAgPIE, para o Brasil. Cada painel corresponde a uma fonte específica entre as que mais emitem no ano selecionado (por exemplo, fermentação entérica e manejo de dejetos/“AWMS”, conforme o retorno do modelo), com a mesma escala de cores nos painéis (tons mais escuros = emissões maiores).
+The figure below shows the spatial distribution of $CH_4$ by source for 2020 (in kt CO₂e, GWP100-AR5), highlighting the two main contributions according to MAgPIE for Brazil. Each panel corresponds to a specific source among the top emitters in the selected year (for example, enteric fermentation and animal waste management/"AWMS", as returned by the model), with the same color scale across panels (darker shades = higher emissions).
 
-```{r source-ch4, warning = FALSE, message = FALSE, fig.cap="Distribuição espacial de $CH_4$ considerando as principais fontes de emissão (kt $CO_2e$, GWP100AR5) — 2020.", fig.align='center'}
+```{r source-ch4, warning = FALSE, message = FALSE, fig.cap="Spatial distribution of $CH_4$ considering the main emission sources (kt $CO_2e$, GWP100AR5) — 2020.", fig.align='center'}
 
-# Encontra top-2 (BRA, 2020)
+# Find top-2 (BRA, 2020)
 year_one <- fmt_year(2020)
 src_top2 <- top_k_sources(dis_emis_gas, country = "BRA", yearS = year_one, k = 2,
                           pattern = paste0("\\.", gas, "$"))
 
-# Extrai, aplica GWP e rasteriza por fonte
+# Extract, apply GWP and rasterize by source
 df_src <- lapply(src_top2, function(s) extract_one_source(dis_emis_gas, "BRA", year_one, s)) |>
   dplyr::bind_rows() |>
   mutate(kt_co2eq = mt_to_kt(value)) |>
@@ -328,21 +328,21 @@ g_src <- split(df_src, df_src$source) |>
   dplyr::bind_rows()
 
 labels_dict <- c(
-  "awms.ch4"     = "Manejo de dejetos animais",
-  "ent_ferm.ch4" = "Fermentação entérica",
-  "rice.ch4"     = "Arroz irrigado"
+  "awms.ch4"     = "Animal waste management",
+  "ent_ferm.ch4" = "Enteric fermentation",
+  "rice.ch4"     = "Irrigated rice"
 )
 lab <- labels_dict[src_top2]; lab[is.na(lab)] <- src_top2[is.na(lab)]
 g_src$source <- factor(g_src$source, levels = src_top2, labels = lab)
 
-p_ch4_src <- plot_by_source(g_src, bra, biomes, title = "CH4 - Brasil (kt CO2e, GWP100-AR5) — principais fontes (2020)")
+p_ch4_src <- plot_by_source(g_src, bra, biomes, title = "CH4 - Brazil (kt CO2e, GWP100-AR5) — main sources (2020)")
 p_ch4_src
 ```
 
-A figura apresenta a comparação entre os totais de emissões de $CH_4$ no Brasil, conforme estimados pelo modelo MAgPIE em sua versão default (SSP2), e os valores oficiais reportados no Quarto Inventário Nacional de Emissões, para os anos de 2010, 2015 e 2020.
+The figure presents a comparison between total $CH_4$ emissions in Brazil, as estimated by the MAgPIE model in its default version (SSP2), and the official values reported in the Fourth National Emissions Inventory, for the years 2010, 2015, and 2020.
 
-```{r totais-ch4, warning=FALSE, message=FALSE, fig.cap="Totais de emissões de $CH_4$ no Brasil (kt $CO_2e$, GWP100-AR5) em 2010, 2015 e 2020, comparando os resultados do modelo MAgPIE (cenário default, SSP2) com os valores reportados pelo Quarto Inventário Nacional de Emissões (SIRENE).", fig.align='center'}
-# Totais CH4 Brasil a partir do MAgPIE (kt CO2e, AR5)
+```{r totais-ch4, warning=FALSE, message=FALSE, fig.cap="Total $CH_4$ emissions in Brazil (kt $CO_2e$, GWP100-AR5) in 2010, 2015, and 2020, comparing the MAgPIE model results (default scenario, SSP2) with the values reported by the Fourth National Emissions Inventory (SIRENE).", fig.align='center'}
+# CH4 totals for Brazil from MAgPIE (kt CO2e, AR5)
 magpie_br <- df_map |>
   dplyr::mutate(year = as.integer(gsub("[^0-9]", "", year.end))) |>
   dplyr::filter(year %in% c(2010, 2015, 2020)) |>
@@ -350,14 +350,14 @@ magpie_br <- df_map |>
   dplyr::summarise(value_kt = sum(value, na.rm = TRUE), .groups = "drop") |>
   dplyr::mutate(source = "MAgPIE")
 
-# Totais CH4 Brasil do SIRENE
+# CH4 totals for Brazil from SIRENE
 sirene_br <- tibble::tibble(
   year = c(2010, 2015, 2020),
   value_kt = c(432565, 434079, 449829),
   source = "SIRENE"
 )
 
-# Junta e plota
+# Merge and plot
 df_comp <- dplyr::bind_rows(magpie_br, sirene_br)
 
 ggplot(df_comp, aes(x = factor(year), y = value_kt, fill = source)) +
@@ -368,7 +368,7 @@ ggplot(df_comp, aes(x = factor(year), y = value_kt, fill = source)) +
   scale_y_continuous(labels = scales::label_comma()) +
   scale_fill_manual(values = c("MAgPIE" = pal_magpie[5], "SIRENE" = pal_magpie[15])) +
   labs(
-    title = "CH4 — Brasil (kt CO2e, GWP100-AR5): MAgPIE vs. SIRENE)",
+    title = "CH4 — Brazil (kt CO2e, GWP100-AR5): MAgPIE vs. SIRENE)",
     x = NULL, y = "kt CO2e",
   ) +
   theme_minimal(base_size = 12) +
@@ -376,14 +376,14 @@ ggplot(df_comp, aes(x = factor(year), y = value_kt, fill = source)) +
 ```
 
 
-## Óxido Nitroso
+## Nitrous Oxide
 
-A figura abaixo apresenta a distribuição espacial das emissões totais de $N_2O$ no Brasil (em kt CO₂e, GWP100–AR5), conforme estimativas do modelo MAgPIE em sua configuração padrão (default) para os anos de 2010, 2015 e 2020. Diferentemente do caso das emissões de metano, cada célula do grid resulta da redistribuição das emissões regionais para o nível de célula, ponderada pela área de culturas agrícolas.
+The figure below shows the spatial distribution of total $N_2O$ emissions in Brazil (in kt CO₂e, GWP100–AR5), as estimated by the MAgPIE model in its default configuration, for the years 2010, 2015, and 2020. Unlike the methane emissions case, each grid cell results from the redistribution of regional emissions to the cell level, weighted by cropland area.
 
-De acordo com as estimativas do MAgPIE, a maior concentração das emissões de $N_2O$ está localizada principalmente na região Centro-Sul, abrangendo áreas dos estados de Mato Grosso do Sul, Paraná, São Paulo, Minas Gerais e parte de Goiás.
+According to MAgPIE's estimates, the highest concentration of $N_2O$ emissions is located mainly in the Center-South region, covering areas of the states of Mato Grosso do Sul, Paraná, São Paulo, Minas Gerais, and part of Goiás.
 
-```{r, warning = FALSE, message = FALSE, fig.cap="Distribuição espacial de $N_2O$ (kt $CO_2e$, GWP100AR5) — 2010–2020.", fig.align='center'}
-# Uso da terra (pastagem como weight)
+```{r, warning = FALSE, message = FALSE, fig.cap="Spatial distribution of $N_2O$ (kt $CO_2e$, GWP100AR5) — 2010–2020.", fig.align='center'}
+# Land use (pasture as weight)
 x <- read.magpie("cell.land_0.5.mz")[,, "crop"]
 x[is.na(x)] <- 0
 
@@ -393,25 +393,25 @@ gas    <- "n2o"
 years  <- c(2010, 2015, 2020)
 yearS  <- fmt_year(years)                 # "y2010.y2010", ...
 
-# 1) Emissões por gás no nível regional (reg), em Mt gás
+# 1) Emissions by gas at regional level (reg), in Mt gas
 emis_gas      <- Emissions(gdx = "fulldata.gdx", type = gas, level = "reg", unit = "GWP100AR5")
 emis_gas <- emis_gas[,c("y2010", "y2015", "y2020"),]
 
-# 2) Agrega de região -> célula usando seu mapa/weight
+# 2) Aggregate from region -> cell using the map/weight
 dis_emis_gas  <- madrat::toolAggregate(emis_gas, map_file, x, from = "region", to = "cell")
 
-# 3) Para todos os 'pollutants' do gás, extrai BRA x anos e empilha
+# 3) For all 'pollutants' of the gas, extract BRA x years and stack
 ks <- magclass::getItems(dis_emis_gas, dim = 3)
 ks <- grep(paste0("\\.", gas, "$"), ks, value = TRUE) 
 
 dfs_n <- lapply(ks, function(k) mag_to_df(dis_emis_gas["BRA", yearS, k]))
 df_gas_total <- dplyr::bind_rows(dfs_n)
 
-# 4) Soma sobre as fontes para dar o total por célula/ano
+# 4) Sum across sources to get the total per cell/year
 df_gas_sum <- aggregate(value ~ lon + lat + iso + year.start + year.end,
                         data = df_gas_total, FUN = sum)
 
-# 5) Junta com grades BRA, aplica GWP (SAR) e prepara para grid
+# 5) Join with BRA grid, apply GWP (SAR) and prepare for gridding
 df_n2o <- BRA |>
   left_join(df_gas_sum, by = c("lon","lat","iso")) |>
   mutate(kt_co2eq = mt_to_kt(value))
@@ -420,25 +420,25 @@ df_map_n2o <- df_n2o |>
   dplyr::select(lon, lat, year.end, value = kt_co2eq) |>
   filter(is.finite(lon), is.finite(lat), is.finite(value))
 
-# 6) Rasteriza por ano e plota
+# 6) Rasterize by year and plot
 g_year_n2o <- gridify_by_year(df_map_n2o, bra_sf = bra)
-p_n2o  <- plot_faceted_map(g_year_n2o, bra, biomes, title = "N2O - Brasil (kt CO2e, GWP100-AR5")
+p_n2o  <- plot_faceted_map(g_year_n2o, bra, biomes, title = "N2O - Brazil (kt CO2e, GWP100-AR5")
 p_n2o
 ```
 
-O modelo incorpora múltiplas fontes de $N_2O$ (33 fontes), incluindo: matéria orgânica do solo, fertilizantes inorgânicos e esterco aplicados em lavouras e pastagens, manejo de resíduos animais, decomposição e queima de resíduos agrícolas, cultivo de arroz, além de óxido nitroso proveniente de carbono vegetal, serapilheira e outras vegetações, *etc*. 
+The model incorporates multiple $N_2O$ sources (33 sources), including: soil organic matter, inorganic fertilizers and manure applied to crops and pastures, animal waste management, decomposition and burning of agricultural residues, rice cultivation, as well as nitrous oxide from plant carbon, litter and other vegetation, *etc*.
 
-A figura a seguir apresenta a distribuição espacial do $N_2O$ no Brasil em 2020 (kt CO2e, GWP100-AR5), considerando as duas principais fontes de emissão segundo o modelo MAgPIE: **esterco em pastagens** e **manejo de dejetos animais**. De acordo com as estimativas, em 2020, o Brasil teria emitido 113.298,6 ktCO_2e de óxido nitroso. Deste total, 26% são atribuídos ao esterco em pastagens e 20% ao manejo de dejetos animais.
+The figure below shows the spatial distribution of $N_2O$ in Brazil in 2020 (kt CO2e, GWP100-AR5), considering the two main emission sources according to the MAgPIE model: **pasture manure** and **animal waste management**. According to the estimates, in 2020 Brazil would have emitted 113,298.6 ktCO_2e of nitrous oxide. Of this total, 26% is attributed to pasture manure and 20% to animal waste management.
 
-As bases de dados utilizadas incluem FAO, Associação Internacional de Fertilizantes (IFA) e literatura científica especializada, com detalhes metodológicos descritos em Bodirsky et al. (2012).
+The databases used include FAO, the International Fertilizer Association (IFA), and specialized scientific literature, with methodological details described in Bodirsky et al. (2012).
 
-```{r, warning=FALSE, message=FALSE,  fig.cap="Distribuição espacial de $N_2O$ considerando as principais fontes de emissão (kt $CO_2e$, GWP100AR5) — 2020.", fig.align='center'}
-# Encontra top-2 n2o (BRA, 2020)
+```{r, warning=FALSE, message=FALSE,  fig.cap="Spatial distribution of $N_2O$ considering the main emission sources (kt $CO_2e$, GWP100AR5) — 2020.", fig.align='center'}
+# Find top-2 n2o (BRA, 2020)
 year_one_n <- fmt_year(2020)
 src_top2_n <- top_k_sources(dis_emis_gas, country = "BRA", yearS = year_one_n, k = 2,
                           pattern = paste0("\\.", gas, "$"))
 
-# Extrai, aplica GWP e rasteriza por fonte
+# Extract, apply GWP and rasterize by source
 df_src_n <- lapply(src_top2_n, function(s) extract_one_source(dis_emis_gas, "BRA", 
                                                               year_one_n, s)) |>
   dplyr::bind_rows() |>
@@ -459,28 +459,28 @@ g_src_n <- split(df_src_n, df_src_n$source) |>
   dplyr::bind_rows()
 
 labels_dict <- c(
-  "man_past.n2o" = "Esterco em pastagens",
-  "awms.n2o"  = "Manejo de dejetos animais"
+  "man_past.n2o" = "Pasture manure",
+  "awms.n2o"  = "Animal waste management"
   )
 
 lab <- labels_dict[src_top2_n]; lab[is.na(lab)] <- src_top2_n[is.na(lab)]
 g_src_n$source <- factor(g_src_n$source, levels = src_top2_n, labels = lab)
 
-p_n2o_src <- plot_by_source(g_src_n, bra, biomes, title = "N2O - Brasil (kt CO2e, GWP100-AR5) - principais fontes (2020)")
+p_n2o_src <- plot_by_source(g_src_n, bra, biomes, title = "N2O - Brazil (kt CO2e, GWP100-AR5) - main sources (2020)")
 p_n2o_src
 ```
 
 
-A figura compara os totais de emissão de $N_2O$ no Brasil estimados pelo modelo MAgPIE (versão default, $SSP2$) com os valores oficiais do Quarto Inventário Nacional de Emissões para os anos de 2010, 2015 e 2020. De modo geral, as estimativas ficaram relativamente próximas. Contudo, é importante considerar que a desagregação das atividades relacionadas às emissões são feitas de formas distintas, o que pode levar a conclusões também distintas quanto às principais fontes de emissões.
+The figure compares the total $N_2O$ emissions in Brazil estimated by the MAgPIE model (default version) with the official values from the Fourth National Emissions Inventory for the years 2010, 2015, and 2020. Overall, the estimates were relatively close. However, it is important to note that the disaggregation of emission-related activities is done differently in each case, which can lead to different conclusions regarding the main emission sources.
 
-No SIRENE, dentro do setor agropecuário, a principal fonte de emissão é o manejo de solos agrícolas, que inclui fertilizantes sintéticos, adubos orgânicos, deposição direta de dejetos, resíduos agrícolas, mineralização de nitrogênio associada à perda de carbono do solo e manejo de solos orgânicos. O esterco em pastagens, identificado pelo MAgPIE como uma das principais fontes, está incluído nesse agrupamento.
-
-
-As bases de dados e referências utilizadas pelo MAgPIE e pelo SIRENE diferem significativamente, embora ambos adotem fatores de emissão conforme as diretrizes do IPCC (2006).
+In SIRENE, within the agricultural sector, the main emission source is agricultural soil management, which includes synthetic fertilizers, organic fertilizers, direct manure deposition, agricultural residues, nitrogen mineralization associated with soil carbon loss, and management of organic soils. Pasture manure, identified by MAgPIE as one of the main sources, is included in this grouping.
 
 
-```{r, warning = FALSE, message = FALSE, fig.cap="Totais de emissões de $N_2O$ no Brasil (kt $CO_2e$, GWP100-AR5) em 2010, 2015 e 2020, comparando os resultados do modelo MAgPIE (cenário default, SSP2) com os valores reportados pelo Quarto Inventário Nacional de Emissões (SIRENE).", fig.align='center'}
-# Totais N20 Brasil a partir do MAgPIE (kt CO2e, AR5)
+The databases and references used by MAgPIE and SIRENE differ significantly, although both adopt emission factors in accordance with IPCC (2006) guidelines.
+
+
+```{r, warning = FALSE, message = FALSE, fig.cap="Total $N_2O$ emissions in Brazil (kt $CO_2e$, GWP100-AR5) in 2010, 2015, and 2020, comparing the MAgPIE model results (default scenario, SSP2) with the values reported by the Fourth National Emissions Inventory (SIRENE).", fig.align='center'}
+# N2O totals for Brazil from MAgPIE (kt CO2e, AR5)
 magpie_br_n <- df_map_n2o |>
   dplyr::mutate(year = as.integer(gsub("[^0-9]", "", year.end))) |>
   dplyr::filter(year %in% c(2010, 2015, 2020)) |>
@@ -488,14 +488,14 @@ magpie_br_n <- df_map_n2o |>
   dplyr::summarise(value_kt = sum(value, na.rm = TRUE), .groups = "drop") |>
   dplyr::mutate(source = "MAgPIE")
 
-# Totais N2O Brasil do SIRENE
+# N2O totals for Brazil from SIRENE
 sirene_br_n <- tibble::tibble(
   year = c(2010, 2015, 2020),
-  value_kt = c(130140,  140231,  156306), # excluir, energia, Resíduos, processos industriais
+  value_kt = c(130140,  140231,  156306), # excludes energy, waste, industrial processes
   source = "SIRENE"
   )
 
-# Junta e plota
+# Merge and plot
 df_comp_n <- dplyr::bind_rows(magpie_br_n, sirene_br_n)
 
 ggplot(df_comp_n, aes(x = factor(year), y = value_kt, fill = source)) +
@@ -506,7 +506,7 @@ ggplot(df_comp_n, aes(x = factor(year), y = value_kt, fill = source)) +
   scale_y_continuous(labels = scales::label_comma()) +
   scale_fill_manual(values = c("MAgPIE" = pal_magpie[5], "SIRENE" = pal_magpie[15])) +
   labs(
-    title = "N20 - Brasil (kt CO2e, GWP100-AR5): MAgPIE vs. SIRENE",
+    title = "N20 - Brazil (kt CO2e, GWP100-AR5): MAgPIE vs. SIRENE",
     x = NULL, y = "kt CO2e",
   ) +
   theme_minimal(base_size = 12) +
